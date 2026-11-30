@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Rielta India · HO dashboard</title>
+<style>
+  :root { --red:#C8102E; --ink:#1d1d1f; --mute:#6b6b70; --line:#e6e4df; --bg:#f7f6f3; --card:#fff; --ok:#1f7a4d; --warn:#b26a00; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:12px 20px; display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+  header .brand { font-weight:700; letter-spacing:.02em; }
+  header .brand b { color:var(--red); }
+  header .sp { flex:1; }
+  header small { color:var(--mute); }
+  button, .btn { font:inherit; border:1px solid var(--line); background:#fff; border-radius:8px; padding:7px 14px; cursor:pointer; }
+  button.primary { background:var(--red); border-color:var(--red); color:#fff; }
+  button.ok { background:var(--ok); border-color:var(--ok); color:#fff; }
+  button:disabled { opacity:.5; cursor:default; }
+  nav { display:flex; gap:4px; padding:10px 20px 0; flex-wrap:wrap; }
+  nav button { border:none; border-bottom:3px solid transparent; border-radius:0; background:none; padding:8px 12px; color:var(--mute); }
+  nav button.on { color:var(--ink); border-bottom-color:var(--red); font-weight:600; }
+  main { padding:20px; max-width:1200px; margin:0 auto; }
+  .grid { display:grid; gap:14px; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); }
+  .cards { display:grid; gap:16px; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); }
+  .tile, .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .tile .n { font-size:28px; font-weight:700; }
+  .tile .l { color:var(--mute); font-size:13px; }
+  .card img { width:100%; border-radius:8px; background:#eee; aspect-ratio:1/1; object-fit:cover; display:block; margin-bottom:10px; }
+  .card h3 { margin:0 0 6px; font-size:15px; }
+  .muted { color:var(--mute); font-size:13px; }
+  .pill { display:inline-block; font-size:12px; padding:1px 8px; border-radius:99px; background:#eee; color:#333; }
+  .pill.approved,.pill.published,.pill.scheduled,.pill.running,.pill.ok { background:#e3f3ea; color:var(--ok); }
+  .pill.pending,.pill.pending_review,.pill.pending_approval,.pill.review,.pill.draft { background:#fff3dc; color:var(--warn); }
+  .pill.rejected,.pill.failed,.pill.bounced { background:#fde6e9; color:var(--red); }
+  table { width:100%; border-collapse:collapse; background:#fff; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  th, td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); vertical-align:top; font-size:14px; }
+  th { background:#faf9f7; font-weight:600; color:var(--mute); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+  .notice { background:#fff; border-left:4px solid var(--red); padding:10px 14px; border-radius:6px; margin-bottom:16px; }
+  .login { max-width:380px; margin:60px auto; background:#fff; border:1px solid var(--line); border-radius:14px; padding:24px; }
+  .login input { width:100%; padding:9px 11px; border:1px solid var(--line); border-radius:8px; font:inherit; margin:4px 0 12px; }
+  .login label { font-size:13px; color:var(--mute); }
+  h2 { font-size:18px; margin:24px 0 10px; }
+  input.filter { padding:7px 10px; border:1px solid var(--line); border-radius:8px; font:inherit; min-width:240px; }
+  .hidden { display:none !important; }
+  a { color:inherit; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><b>RIELTA</b> India · <span data-t="title">Marketing — head office view</span></div>
+  <div class="sp"></div>
+  <small id="updated"></small>
+  <button id="lang">RU</button>
+  <button id="logout" class="hidden" data-t="logout">Log out</button>
+</header>
+<nav id="tabs" class="hidden"></nav>
+<main id="app"></main>
+
+<script>
+/* ---- settings filled in by the Rielta app (Settings → Head office dashboard → Download) ---- */
+const SUPABASE_URL = "https://mbnoifsotgdonbzqkfpe.supabase.co";
+const SUPABASE_KEY = "sb_publishable_XYZ2O9iuS4-IDaPgy5iUkg_KGQ89Mj0";   // publishable key: safe to be public, data is protected by login
+
+/* ---------------------------------- words ---------------------------------- */
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} },
+};
+const T = {
+  en: {
+    title: "Marketing — head office view", logout: "Log out", login: "Log in", email: "Email", password: "Password",
+    forgot: "Forgot password?", sendlink: "Email me a link", newpass: "Choose your password", save: "Save password",
+    overview: "Overview", approvals: "Approvals", posters: "Posters & reels", campaigns: "Email campaigns",
+    posts: "Social posts", leads: "Leads", enquiries: "IndiaMART enquiries",
+    contacts: "Contacts", emails_7d: "Emails sent (7 days)", replies_7d: "Replies (7 days)", bounces_7d: "Bounces (7 days)",
+    unsub_7d: "Unsubscribed (7 days)", campaigns_running: "Campaigns running", posters_7d: "New posters (7 days)",
+    posts_upcoming: "Posts scheduled", leads_waiting: "Leads to review", indiamart_7d: "IndiaMART enquiries (7 days)",
+    approvals_waiting: "Waiting for approval",
+    approve: "Approve", reject: "Reject", approveWeek: "Approve the whole week", sent: "Sent to India — applied within 10 minutes",
+    waitingLaptop: "Your decision is waiting for the India laptop", nothing: "Nothing here yet.",
+    updated: "Updated", stale: "The India laptop has been off since", search: "Search…",
+    people: "People", sentCol: "Sent", replied: "Replied", bounced: "Bounced", status: "Status", name: "Name",
+    list: "List", emailsCol: "Emails", city: "City", category: "Type", score: "Score", contact: "Contact",
+    platform: "Platform", when: "When", need: "Looking for", company: "Company",
+    notMember: "You are logged in, but your email is not on the head office list yet. Ask Rielta India to add you.",
+    badLogin: "Email or password is wrong.", linkSent: "If this email is registered, a link is on its way.",
+    note: "Comment for India (optional)", whatContent: "Poster / reel", whatPost: "Social post", whatCampaign: "Email campaign",
+    whatSegment: "Contact list", whatOther: "Item",
+  },
+  ru: {
+    title: "Маркетинг — обзор для головного офиса", logout: "Выйти", login: "Войти", email: "Эл. почта", password: "Пароль",
+    forgot: "Забыли пароль?", sendlink: "Прислать ссылку", newpass: "Придумайте пароль", save: "Сохранить пароль",
+    overview: "Обзор", approvals: "Согласование", posters: "Постеры и ролики", campaigns: "Email-рассылки",
+    posts: "Публикации", leads: "Лиды", enquiries: "Заявки IndiaMART",
+    contacts: "Контакты", emails_7d: "Писем отправлено (7 дн.)", replies_7d: "Ответов (7 дн.)", bounces_7d: "Недоставлено (7 дн.)",
+    unsub_7d: "Отписались (7 дн.)", campaigns_running: "Активных рассылок", posters_7d: "Новых постеров (7 дн.)",
+    posts_upcoming: "Запланировано публикаций", leads_waiting: "Лидов на проверке", indiamart_7d: "Заявок IndiaMART (7 дн.)",
+    approvals_waiting: "Ждут согласования",
+    approve: "Согласовать", reject: "Отклонить", approveWeek: "Согласовать всю неделю", sent: "Отправлено в Индию — применится в течение 10 минут",
+    waitingLaptop: "Ваше решение ждёт ноутбук в Индии", nothing: "Пока пусто.",
+    updated: "Обновлено", stale: "Ноутбук в Индии выключен с", search: "Поиск…",
+    people: "Получатели", sentCol: "Отправлено", replied: "Ответили", bounced: "Недоставлено", status: "Статус", name: "Название",
+    list: "Список", emailsCol: "Письма", city: "Город", category: "Тип", score: "Оценка", contact: "Контакт",
+    platform: "Площадка", when: "Когда", need: "Интерес", company: "Компания",
+    notMember: "Вы вошли, но вашей почты ещё нет в списке головного офиса. Попросите Rielta India добавить вас.",
+    badLogin: "Неверная почта или пароль.", linkSent: "Если почта зарегистрирована, ссылка уже отправлена.",
+    note: "Комментарий для Индии (необязательно)", whatContent: "Постер / ролик", whatPost: "Публикация", whatCampaign: "Email-рассылка",
+    whatSegment: "Список контактов", whatOther: "Элемент",
+  },
+};
+let lang = store.get("ho_lang") || ((navigator.language || "").startsWith("ru") ? "ru" : "en");
+function t(k) { return (T[lang] && T[lang][k]) || T.en[k] || k; }
+
+/* --------------------------- tiny helpers --------------------------- */
+const $ = (s) => document.querySelector(s);
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function when(iso) { if (!iso) return "—"; const d = new Date(iso); return d.toLocaleString(lang === "ru" ? "ru-RU" : "en-GB", { dateStyle: "medium", timeStyle: "short" }); }
+function pill(s) { return s ? `<span class="pill ${esc(s)}">${esc(String(s).replaceAll("_", " "))}</span>` : ""; }
+
+/* ----------------------------- auth ----------------------------- */
+let session = null;
+try { session = JSON.parse(store.get("ho_session") || "null"); } catch (e) { session = null; }
+function saveSession(s) { session = s; store.set("ho_session", s ? JSON.stringify(s) : null); }
+
+async function authCall(path, body, token) {
+  const h = { apikey: SUPABASE_KEY, "Content-Type": "application/json" };
+  if (token) h.Authorization = "Bearer " + token;
+  const r = await fetch(SUPABASE_URL + "/auth/v1" + path, { method: body === undefined ? "GET" : (path === "/user" ? "PUT" : "POST"), headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error_description || j.msg || j.message || ("HTTP " + r.status));
+  return j;
+}
+function fromToken(j) { return { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Date.now() + (j.expires_in || 3600) * 1000, email: (j.user && j.user.email) || (session && session.email) }; }
+async function token() {
+  if (!session) throw new Error("login");
+  if (Date.now() > session.expires_at - 60000) {
+    try { saveSession(fromToken(await authCall("/token?grant_type=refresh_token", { refresh_token: session.refresh_token }))); }
+    catch (e) { saveSession(null); throw new Error("login"); }
+  }
+  return session.access_token;
+}
+async function rest(path, opts = {}) {
+  const r = await fetch(SUPABASE_URL + "/rest/v1/" + path, {
+    method: opts.method || "GET",
+    headers: { apikey: SUPABASE_KEY, Authorization: "Bearer " + await token(), "Content-Type": "application/json", Prefer: opts.prefer || "" },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  if (r.status === 401) { saveSession(null); throw new Error("login"); }
+  if (!r.ok) throw new Error("HTTP " + r.status + " " + (await r.text()).slice(0, 200));
+  return r.status === 204 || r.status === 201 ? null : r.json();
+}
+const imgCache = {};
+async function loadImage(el) {
+  const path = el.dataset.img;
+  if (!path) return;
+  if (!imgCache[path]) {
+    imgCache[path] = fetch(SUPABASE_URL + "/storage/v1/object/authenticated/ho-media/" + path,
+      { headers: { apikey: SUPABASE_KEY, Authorization: "Bearer " + await token() } })
+      .then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? URL.createObjectURL(b) : null)).catch(() => null);
+  }
+  const url = await imgCache[path];
+  if (url) el.src = url;
+}
+
+/* ----------------------------- data ----------------------------- */
+let items = [], decisions = [], tab = "overview", filter = "";
+async function load() {
+  const [rows, dec, me] = await Promise.all([
+    rest("ho_items?select=id,kind,title,status,sort_at,data&order=sort_at.desc.nullslast&limit=1000"),
+    rest("ho_decisions?select=approval_id,decision,created_at,processed_at,result&order=id.desc&limit=200"),
+    rest("ho_members?select=email"),
+  ]);
+  if (!me.length) { app().innerHTML = `<div class="notice">${esc(t("notMember"))}</div>`; $("#tabs").classList.add("hidden"); return false; }
+  items = rows; decisions = dec;
+  return true;
+}
+const of = (k) => items.filter((i) => i.kind === k && (!filter || JSON.stringify(i).toLowerCase().includes(filter)));
+const app = () => $("#app");
+
+/* ----------------------------- views ----------------------------- */
+const TABS = ["overview", "approvals", "posters", "campaigns", "posts", "leads", "enquiries"];
+function renderTabs() {
+  const n = of("approval").length;
+  $("#tabs").innerHTML = TABS.map((k) => `<button data-tab="${k}" class="${k === tab ? "on" : ""}">${esc(t(k))}${k === "approvals" && n ? ` (${n})` : ""}</button>`).join("");
+  $("#tabs").classList.remove("hidden");
+}
+function header() {
+  const s = items.find((i) => i.kind === "summary");
+  const at = s && s.data.updated_at;
+  let h = at ? `${t("updated")}: ${when(at)}` : "";
+  $("#updated").textContent = h;
+  if (at && Date.now() - new Date(at).getTime() > 3 * 3600 * 1000) return `<div class="notice">${esc(t("stale"))} ${esc(when(at))}.</div>`;
+  return "";
+}
+function search() { return `<div class="row" style="margin:0 0 14px"><input class="filter" id="filter" placeholder="${esc(t("search"))}" value="${esc(filter)}"></div>`; }
+function empty(list) { return list.length ? "" : `<p class="muted">${esc(t("nothing"))}</p>`; }
+
+function decisionState(aid) {
+  const d = decisions.find((x) => x.approval_id === aid);
+  if (!d) return "";
+  return d.processed_at ? `<p class="muted">✓ ${esc(d.result || "")}</p>` : `<p class="muted">⏳ ${esc(t("waitingLaptop"))}</p>`;
+}
+function whatLabel(w) { return t({ content: "whatContent", social_post: "whatPost", campaign: "whatCampaign", segment: "whatSegment" }[w] || "whatOther"); }
+function approvalCard(a) {
+  const d = a.data || {};
+  const pending = decisions.find((x) => x.approval_id === d.approval_id && !x.processed_at);
+  return `<div class="card">
+    ${d.image ? `<img alt="" data-img="${esc(d.image)}">` : ""}
+    <div class="muted">${esc(whatLabel(d.what))} · ${esc(when(a.sort_at))}</div>
+    <h3>${esc(a.title)}</h3>
+    ${decisionState(d.approval_id)}
+    ${pending ? "" : `<div class="row"><button class="ok" data-decide="approve" data-id="${esc(d.approval_id)}">${esc(t("approve"))}</button>
+      <button data-decide="reject" data-id="${esc(d.approval_id)}">${esc(t("reject"))}</button></div>`}
+  </div>`;
+}
+function approvalsView() {
+  const list = of("approval");
+  const bundles = [...new Set(list.map((a) => a.data.bundle_id).filter(Boolean))];
+  return search() + bundles.map((b) => decisions.find((x) => x.approval_id === "bundle:" + b && !x.processed_at)
+      ? `<p class="muted">⏳ ${esc(t("waitingLaptop"))}</p>`
+      : `<div class="row" style="margin-bottom:12px"><button class="ok" data-decide="approve" data-id="bundle:${esc(b)}">${esc(t("approveWeek"))} (${list.filter((a) => a.data.bundle_id === b).length})</button></div>`).join("")
+    + `<div class="cards">${list.map(approvalCard).join("")}</div>` + empty(list);
+}
+function overview() {
+  const s = (items.find((i) => i.kind === "summary") || { data: {} }).data;
+  const keys = ["approvals_waiting", "emails_7d", "replies_7d", "campaigns_running", "posters_7d", "posts_upcoming", "leads_waiting", "indiamart_7d", "contacts", "bounces_7d", "unsub_7d"];
+  const tiles = keys.map((k) => `<div class="tile"><div class="n">${esc(s[k] ?? "—")}</div><div class="l">${esc(t(k))}</div></div>`).join("");
+  const waiting = of("approval").slice(0, 6);
+  return `<div class="grid">${tiles}</div>` + (waiting.length ? `<h2>${esc(t("approvals_waiting"))}</h2><div class="cards">${waiting.map(approvalCard).join("")}</div>` : "")
+    + `<h2>${esc(t("posters"))}</h2><div class="cards">${of("poster").slice(0, 8).map(posterCard).join("")}</div>`;
+}
+function posterCard(p) {
+  const d = p.data || {};
+  return `<div class="card">${d.image ? `<img alt="" data-img="${esc(d.image)}">` : ""}
+    <div class="muted">${esc(String(d.type || "").replaceAll("_", " "))} · ${esc(when(p.sort_at))} ${pill(p.status)}</div>
+    <h3>${esc(p.title)}</h3>${d.caption ? `<div class="muted">${esc(String(d.caption).slice(0, 220))}</div>` : ""}</div>`;
+}
+function postersView() { const l = of("poster"); return search() + `<div class="cards">${l.map(posterCard).join("")}</div>` + empty(l); }
+function table(heads, rows) { return `<table><thead><tr>${heads.map((h) => `<th>${esc(t(h))}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`; }
+function campaignsView() {
+  const l = of("campaign");
+  return search() + table(["name", "status", "list", "people", "sentCol", "replied", "bounced", "emailsCol"], l.map((c) => {
+    const d = c.data || {};
+    return `<tr><td><b>${esc(c.title)}</b><div class="muted">${esc(d.product || "")}</div></td><td>${pill(c.status)}</td><td>${esc(d.list || "—")}</td>
+      <td>${esc(d.people)}</td><td>${esc(d.sent)}</td><td>${esc(d.replied)}</td><td>${esc(d.bounced)}</td>
+      <td class="muted">${(d.emails || []).map((e) => `${esc(e.n)}. ${esc(e.subject)}`).join("<br>")}</td></tr>`;
+  })) + empty(l);
+}
+function postsView() {
+  const l = of("post");
+  return search() + table(["name", "platform", "when", "status"], l.map((p) => `<tr><td>${esc(p.title)}</td><td>${esc(p.data.platform)}</td>
+    <td>${esc(when(p.data.when))}</td><td>${pill(p.status)} ${p.data.link ? `<a href="${esc(p.data.link)}" target="_blank" rel="noopener">↗</a>` : ""}</td></tr>`)) + empty(l);
+}
+function leadsView() {
+  const l = of("lead");
+  return search() + table(["company", "city", "category", "score", "contact", "status"], l.map((x) => {
+    const d = x.data || {};
+    return `<tr><td><b>${esc(x.title)}</b>${d.why ? `<div class="muted">${esc(d.why)}</div>` : ""}</td><td>${esc(d.city || "")}</td><td>${esc(d.category || "")}</td>
+      <td>${esc(d.score)}</td><td class="muted">${esc(d.phone || "")}<br>${esc(d.email || "")}<br>${d.website ? `<a href="${esc(d.website)}" target="_blank" rel="noopener">${esc(d.website)}</a>` : ""}</td><td>${pill(x.status)}</td></tr>`;
+  })) + empty(l);
+}
+function enquiriesView() {
+  const l = of("enquiry");
+  return search() + table(["name", "company", "city", "need", "when", "status"], l.map((x) => `<tr><td>${esc(x.title)}</td><td>${esc(x.data.company || "")}</td>
+    <td>${esc(x.data.city || "")}</td><td>${esc(x.data.need || "")}</td><td>${esc(when(x.sort_at))}</td><td>${pill(x.status)}</td></tr>`)) + empty(l);
+}
+const VIEWS = { overview, approvals: approvalsView, posters: postersView, campaigns: campaignsView, posts: postsView, leads: leadsView, enquiries: enquiriesView };
+
+function render() {
+  renderTabs();
+  app().innerHTML = header() + VIEWS[tab]();
+  document.querySelectorAll("img[data-img]").forEach(loadImage);
+  const f = $("#filter");
+  if (f) { f.oninput = () => { filter = f.value.toLowerCase(); const pos = f.selectionStart; render(); const g = $("#filter"); g.focus(); g.setSelectionRange(pos, pos); }; }
+}
+
+/* ----------------------------- screens ----------------------------- */
+function loginScreen(msg) {
+  $("#tabs").classList.add("hidden"); $("#logout").classList.add("hidden"); $("#updated").textContent = "";
+  app().innerHTML = `<form class="login" id="lf"><h2 style="margin-top:0">${esc(t("login"))}</h2>${msg ? `<div class="notice">${esc(msg)}</div>` : ""}
+    <label>${esc(t("email"))}</label><input type="email" id="em" required autocomplete="username">
+    <label>${esc(t("password"))}</label><input type="password" id="pw" required autocomplete="current-password">
+    <div class="row"><button class="primary" type="submit">${esc(t("login"))}</button><button type="button" id="fg">${esc(t("forgot"))}</button></div></form>`;
+  $("#lf").onsubmit = async (e) => {
+    e.preventDefault();
+    try { saveSession(fromToken(await authCall("/token?grant_type=password", { email: $("#em").value.trim(), password: $("#pw").value }))); start(); }
+    catch (err) { loginScreen(t("badLogin")); }
+  };
+  $("#fg").onclick = async () => {
+    const em = $("#em").value.trim(); if (!em) { $("#em").focus(); return; }
+    try { await authCall("/recover?redirect_to=" + encodeURIComponent(location.origin + location.pathname), { email: em }); } catch (e) {}
+    loginScreen(t("linkSent"));
+  };
+}
+function passwordScreen(tok) {
+  app().innerHTML = `<form class="login" id="pf"><h2 style="margin-top:0">${esc(t("newpass"))}</h2>
+    <label>${esc(t("password"))}</label><input type="password" id="np" minlength="8" required autocomplete="new-password">
+    <button class="primary" type="submit">${esc(t("save"))}</button></form>`;
+  $("#pf").onsubmit = async (e) => {
+    e.preventDefault();
+    try { await authCall("/user", { password: $("#np").value }, tok.access_token); saveSession(tok); history.replaceState(null, "", location.pathname); start(); }
+    catch (err) { alert(err.message); }
+  };
+}
+
+async function start() {
+  if (!session) return loginScreen();
+  $("#logout").classList.remove("hidden");
+  try { if (await load()) render(); }
+  catch (e) { if (e.message === "login") loginScreen(); else app().innerHTML = `<div class="notice">${esc(e.message)}</div>`; }
+}
+
+/* ----------------------------- events ----------------------------- */
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.tab) { tab = b.dataset.tab; filter = ""; render(); window.scrollTo(0, 0); }
+  if (b.dataset.decide) {
+    let note = null;
+    if (b.dataset.decide === "reject") { note = prompt(t("note"), ""); if (note === null) return; }
+    b.disabled = true;
+    try {
+      await rest("ho_decisions", { method: "POST", prefer: "return=minimal", body: { approval_id: b.dataset.id, decision: b.dataset.decide, note: note || null } });
+      decisions.unshift({ approval_id: b.dataset.id, decision: b.dataset.decide, processed_at: null });
+      render();
+    } catch (err) { alert(err.message); b.disabled = false; }
+  }
+});
+$("#logout").onclick = () => { saveSession(null); loginScreen(); };
+$("#lang").onclick = () => { lang = lang === "ru" ? "en" : "ru"; store.set("ho_lang", lang); applyLang(); session ? (items.length ? render() : start()) : loginScreen(); };
+function applyLang() { document.documentElement.lang = lang; $("#lang").textContent = lang === "ru" ? "EN" : "RU"; document.querySelectorAll("[data-t]").forEach((el) => (el.textContent = t(el.dataset.t))); }
+setInterval(() => { if (session && document.visibilityState === "visible") start(); }, 5 * 60 * 1000);
+
+/* invite / password-reset links arrive as #access_token=…&type=invite|recovery */
+(function boot() {
+  applyLang();
+  if (SUPABASE_URL.startsWith("__")) { app().innerHTML = `<div class="notice">This file still needs the Supabase settings. Download it again from the Rielta app (Settings → Head office dashboard).</div>`; return; }
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("access_token") && ["invite", "recovery", "signup", "magiclink"].includes(h.get("type"))) {
+    const tok = { access_token: h.get("access_token"), refresh_token: h.get("refresh_token"), expires_at: Date.now() + (+h.get("expires_in") || 3600) * 1000 };
+    return passwordScreen(tok);
+  }
+  if (h.get("error_description")) { history.replaceState(null, "", location.pathname); return loginScreen(h.get("error_description").replaceAll("+", " ")); }
+  start();
+})();
+</script>
+</body>
+</html>
